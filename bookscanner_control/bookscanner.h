@@ -46,8 +46,7 @@ class Bookscanner {
 
   private:
     SFE_BMP180 bmp180;
-    // True once the BMP180's calibration data has been read successfully.
-    // Until then every pressure read retries the calibration first.
+    // False until the calibration read succeeds. Each pressure read retries it.
     bool bmp180_ready;
 
     bool read_pressure_avg(char oversampling, int n, float &mbar);

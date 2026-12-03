@@ -55,7 +55,7 @@ every other line is still the reply to whichever command preceded it.
 | `LIGHT ON` / `LIGHT OFF` | `OK` | Energize/de-energize the light relay |
 | `ALL OFF` | `OK` | Atomically de-energizes vacuum, fan, and blower in one operation (light untouched) |
 | `PRESS?` | `OK <mbar>`, or `ERR SENSOR_FAILED` | Single-shot averaged pressure read (oversampling=3, 8 samples — favors accuracy) |
-| `PRESS START` | `OK`, then unsolicited `PRESS <mbar>` lines | Begin continuous pressure streaming (oversampling=2, ~49Hz measured). A sample whose sensor read fails is skipped, so a failing sensor shows up as missing `PRESS` lines; send `PRESS?` to get an explicit `ERR SENSOR_FAILED`. |
+| `PRESS START` | `OK`, then unsolicited `PRESS <mbar>` lines | Begin continuous pressure streaming (oversampling=2, ~49Hz measured). The firmware drops any sample whose sensor read fails, so a failing sensor shows up as missing `PRESS` lines. `PRESS?` then returns `ERR SENSOR_FAILED`. |
 | `PRESS STOP` | `OK` | Stop streaming |
 | `LED SET <r> <g> <b>` | `OK`, or `ERR BAD_ARGS` | Set the RGB status LED; each channel `0`–`255` decimal. Takes effect immediately, holds until the next `LED SET`. Blinking is not a firmware mode — the host sends repeated `LED SET` calls at whatever cadence it wants. |
 
@@ -65,10 +65,9 @@ count, non-numeric, or out of `0`–`255`) gets `ERR BAD_ARGS`. `PRESS?` gets
 a missing sensor, calibration data that couldn't be read, or a non-finite
 result. The calibration values themselves aren't checked.
 
-The firmware prints nothing else: no boot banner and no debug output. Every
-line on the wire is a reply, a `PRESS` line or an `EVENT` line, and each one
-is written only after its value is known, so a failure can't leave a
-half-written line.
+The firmware prints nothing else. There's no boot banner and no debug
+output. It reads each value before printing the line, so a failed read
+can't leave half a line on the wire.
 
 **Unsolicited (never a reply, no `OK`/`ERR` of its own):** `EVENT BUTTON
 PRESSED`, emitted once per debounced press of the status-LED button (the
@@ -90,13 +89,13 @@ immediately after opening the connection, not to query anything.
   or sequences multiple actuators on its own — that's entirely the host's
   job. It also never times out on its own if the host disappears; the last
   commanded state persists until told otherwise.
-- Every BMP180 I2C transaction has a 25ms Wire timeout (`Wire.setWireTimeout`,
-  needs `arduino:avr` core ≥ 1.8.3; older cores fail the build), so a stuck
-  bus or missing sensor gives a failed read instead of a hang. The AVR
-  watchdog (8s timeout), armed *before* sensor init, is the backstop for any
-  lockup that timeout doesn't catch. A watchdog reset re-runs the normal boot
-  sequence, forcing everything off again; the host sees it only as lost
-  replies and stopped streaming, since there is no boot banner.
+- Every BMP180 I2C transfer has a 25ms `Wire.setWireTimeout` limit, so a
+  stuck bus or missing sensor gives a failed read instead of a hang. This
+  needs `arduino:avr` core 1.8.3 or newer. Older cores fail the build.
+- The AVR watchdog has an 8s timeout and is armed *before* sensor init. It
+  catches any hang the Wire timeout misses. A watchdog reset re-runs the
+  normal boot sequence and forces everything off again. There's no boot
+  banner, so the host only notices lost replies and a stopped stream.
 - The RGB status LED (common-anode ring, active-low cathodes on D9/D10/D11)
   is forced **off** in `setup()` before the serial interface starts — no
   boot-time exception here, unlike the light relay. `LED SET`'s `0`–`255`

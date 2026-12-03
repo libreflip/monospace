@@ -40,8 +40,7 @@ void handle_line(char *line) {
     else if (!strcmp(line, "LIGHT OFF"))    { b.set_light(false);  Serial.println(F("OK")); }
     else if (!strcmp(line, "ALL OFF"))      { b.all_off();         Serial.println(F("OK")); }
     else if (!strcmp(line, "PRESS?")) {
-        // Read first, print after: nothing may be written between "OK " and
-        // the value, and a failed read must not leave a half-written line.
+        // Read before printing so a failure can't leave half a line.
         float mbar;
         if (b.press_once(mbar)) {
             Serial.print(F("OK "));
@@ -72,12 +71,9 @@ void setup() {
     MCUSR = 0;
     wdt_disable();
 
-    // Arm the watchdog BEFORE b.begin(), not after: b.begin() is the first
-    // call into the BMP180 driver. Its I2C transactions are bounded by a Wire
-    // timeout (SFE_BMP180.cpp), so a stuck bus normally shows up as a failed
-    // read, not a hang. The watchdog is the backstop for any lockup that
-    // timeout doesn't catch, and arming it any later would leave b.begin()
-    // unprotected.
+    // Arm the watchdog before b.begin(), the first call into the BMP180
+    // driver. The driver's Wire timeout turns a stuck bus into a failed read.
+    // The watchdog covers any hang that timeout misses.
     wdt_enable(WDTO_8S);
 
     // Relays forced off before the serial interface starts accepting commands.
@@ -113,9 +109,8 @@ void loop() {
         Serial.println(F("EVENT BUTTON PRESSED"));
     }
 
-    // Read first, print after, as for PRESS?. A failed sample is skipped:
-    // the stream has no line format for errors, and the host can send
-    // PRESS? to get an explicit ERR SENSOR_FAILED.
+    // A failed sample is dropped. The stream has no error line, and PRESS?
+    // reports ERR SENSOR_FAILED.
     if (streaming) {
         float mbar;
         if (b.press_stream_sample(mbar)) {

@@ -61,9 +61,7 @@ void Bookscanner::begin() {
     // Start/Stop/E-Stop button, active-low with the internal pull-up.
     pinMode(BUTTON, INPUT_PULLUP);
 
-    // Initialise the pressure sensor. If this fails (sensor missing, bus
-    // stuck), the first pressure read retries it, so a sensor that comes
-    // back later works again without a reboot.
+    // If this fails, the next pressure read retries it.
     bmp180_ready = bmp180.begin();
 }
 
@@ -93,9 +91,8 @@ void Bookscanner::all_off() {
     set_blower(false);
 }
 
-/// Average `n` pressure samples. Returns false on the first failed step,
-/// without writing to the serial port: the caller decides how to report
-/// the failure, so nothing can end up inside a half-printed reply line.
+/// Average `n` pressure samples. Returns false on the first failed step and
+/// never prints, so the caller can report the failure as a whole line.
 bool Bookscanner::read_pressure_avg(char oversampling, int n, float &mbar) {
     if (!bmp180_ready) {
         bmp180_ready = bmp180.begin();

@@ -20,9 +20,8 @@
 #ifndef SFE_BMP180_h
 #define SFE_BMP180_h
 
-// Upper bound for a single I2C transaction, passed to Wire.setWireTimeout()
-// (arduino:avr core >= 1.8.3; older cores fail to compile). A healthy BMP180
-// transfer takes well under 1ms at 100kHz.
+// Wire.setWireTimeout() limit for one I2C transfer. A healthy BMP180 transfer
+// takes under 1ms. Needs arduino:avr core 1.8.3 or newer.
 #define BMP180_WIRE_TIMEOUT_US 25000
 
 #if defined(ARDUINO) && ARDUINO >= 100

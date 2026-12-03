@@ -39,7 +39,16 @@ void handle_line(char *line) {
     else if (!strcmp(line, "LIGHT ON"))     { b.set_light(true);   Serial.println(F("OK")); }
     else if (!strcmp(line, "LIGHT OFF"))    { b.set_light(false);  Serial.println(F("OK")); }
     else if (!strcmp(line, "ALL OFF"))      { b.all_off();         Serial.println(F("OK")); }
-    else if (!strcmp(line, "PRESS?"))       { Serial.print(F("OK ")); Serial.println(b.press_once(), 2); }
+    else if (!strcmp(line, "PRESS?")) {
+        // Read before printing so a failure can't leave half a line.
+        float mbar;
+        if (b.press_once(mbar)) {
+            Serial.print(F("OK "));
+            Serial.println(mbar, 2);
+        } else {
+            Serial.println(F("ERR SENSOR_FAILED"));
+        }
+    }
     else if (!strcmp(line, "PRESS START"))  { streaming = true;    Serial.println(F("OK")); }
     else if (!strcmp(line, "PRESS STOP"))   { streaming = false;   Serial.println(F("OK")); }
     else if (!strncmp(line, "LED SET ", 8)) {
@@ -62,11 +71,9 @@ void setup() {
     MCUSR = 0;
     wdt_disable();
 
-    // Arm the watchdog BEFORE b.begin(), not after: b.begin() calls into
-    // the BMP180 driver, whose I2C read helper (SFE_BMP180.cpp) contains an
-    // unbounded `while (Wire.available() != length) ;` wait with no timeout
-    // of its own — exactly the I2C-lockup failure mode this watchdog exists
-    // to recover from. Arming it any later would leave that call unprotected.
+    // Arm the watchdog before b.begin(), the first call into the BMP180
+    // driver. The driver's Wire timeout turns a stuck bus into a failed read.
+    // The watchdog covers any hang that timeout misses.
     wdt_enable(WDTO_8S);
 
     // Relays forced off before the serial interface starts accepting commands.
@@ -102,8 +109,13 @@ void loop() {
         Serial.println(F("EVENT BUTTON PRESSED"));
     }
 
+    // A failed sample is dropped. The stream has no error line, and PRESS?
+    // reports ERR SENSOR_FAILED.
     if (streaming) {
-        Serial.print(F("PRESS "));
-        Serial.println(b.press_stream_sample(), 2);
+        float mbar;
+        if (b.press_stream_sample(mbar)) {
+            Serial.print(F("PRESS "));
+            Serial.println(mbar, 2);
+        }
     }
 }

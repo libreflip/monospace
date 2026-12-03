@@ -38,6 +38,11 @@ char SFE_BMP180::begin()
 	
 	Wire.begin();
 
+	// libreflip change. Without a timeout, a stuck bus hangs Wire forever.
+	// With one, the transfer fails as an ordinary I2C error and Wire resets
+	// the TWI hardware.
+	Wire.setWireTimeout(BMP180_WIRE_TIMEOUT_US, true);
+
 	// The BMP180 includes factory calibration data stored on the device.
 	// Each device has different numbers, these must be retrieved and
 	// used in the calculations when taking pressure measurements.
@@ -184,8 +189,13 @@ char SFE_BMP180::readBytes(unsigned char *values, char length)
 	_error = Wire.endTransmission();
 	if (_error == 0)
 	{
-		Wire.requestFrom(BMP180_ADDR,length);
-		while(Wire.available() != length) ; // wait until bytes are ready
+		// libreflip change. requestFrom() blocks and returns the byte count,
+		// which is short after a NACK or timeout.
+		if (Wire.requestFrom(BMP180_ADDR,length) != (uint8_t)length)
+		{
+			_error = 4;
+			return(0);
+		}
 		for(x=0;x<length;x++)
 		{
 			values[x] = Wire.read();

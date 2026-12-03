@@ -61,8 +61,9 @@ every other line is still the reply to whichever command preceded it.
 
 Any other line: `ERR UNKNOWN_COMMAND`. A malformed `LED SET` (wrong value
 count, non-numeric, or out of `0`–`255`) gets `ERR BAD_ARGS`. `PRESS?` gets
-`ERR SENSOR_FAILED` when the BMP180 can't be read (I2C error or timeout,
-sensor missing, or no valid calibration data).
+`ERR SENSOR_FAILED` when the BMP180 can't be read: an I2C error or timeout,
+a missing sensor, calibration data that couldn't be read, or a non-finite
+result. The calibration values themselves aren't checked.
 
 The firmware prints nothing else: no boot banner and no debug output. Every
 line on the wire is a reply, a `PRESS` line or an `EVENT` line, and each one

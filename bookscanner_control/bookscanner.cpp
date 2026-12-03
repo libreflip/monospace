@@ -23,16 +23,9 @@
 // §10.2). Exact value is an implementation detail per the spec.
 #define BUTTON_DEBOUNCE_MS 30
 
-void do_log(int line, const char *key, int val) {
-    Serial.print(line, DEC);
-    Serial.print(" - ");
-    Serial.print(key);
-    Serial.print(": ");
-    Serial.println(val);
-}
-
 Bookscanner::Bookscanner():
     bmp180(),
+    bmp180_ready(false),
     button_last_reading(HIGH),  // idle = HIGH (internal pull-up)
     button_last_edge_ms(0)
 {
@@ -68,10 +61,10 @@ void Bookscanner::begin() {
     // Start/Stop/E-Stop button, active-low with the internal pull-up.
     pinMode(BUTTON, INPUT_PULLUP);
 
-    // Initialise Pressure Sensor
-    bmp180.begin();
-
-    DEBUG_LOG("READY", 1);
+    // Initialise the pressure sensor. If this fails (sensor missing, bus
+    // stuck), the first pressure read retries it, so a sensor that comes
+    // back later works again without a reboot.
+    bmp180_ready = bmp180.begin();
 }
 
 /// Vacuum Pump Helper (active-low relay)
@@ -100,41 +93,47 @@ void Bookscanner::all_off() {
     set_blower(false);
 }
 
-float Bookscanner::read_pressure_avg(char oversampling, int n) {
+/// Average `n` pressure samples. Returns false on the first failed step,
+/// without writing to the serial port: the caller decides how to report
+/// the failure, so nothing can end up inside a half-printed reply line.
+bool Bookscanner::read_pressure_avg(char oversampling, int n, float &mbar) {
+    if (!bmp180_ready) {
+        bmp180_ready = bmp180.begin();
+        if (!bmp180_ready) return false;
+    }
+
     double sum = 0;
     for (int i = 0; i < n; i++) {
         char ms = bmp180.startTemperature();
-        if (ms == 0) {
-            DEBUG_LOG("startTemp failed", 0)
-        } else {
-            delay(ms);
-        }
+        if (ms == 0) return false;
+        delay(ms);
         double t;
-        bmp180.getTemperature(t);
+        if (!bmp180.getTemperature(t)) return false;
 
         ms = bmp180.startPressure(oversampling);
-        if (ms == 0) {
-            DEBUG_LOG("startPressure failed", 0)
-        } else {
-            delay(ms);
-        }
+        if (ms == 0) return false;
+        delay(ms);
         double p;
-        bmp180.getPressure(p, t);
+        if (!bmp180.getPressure(p, t)) return false;
         sum += p;
     }
-    return (float)(sum / n);
+
+    double avg = sum / n;
+    if (!isfinite(avg)) return false;
+    mbar = (float)avg;
+    return true;
 }
 
-float Bookscanner::press_once() {
-    return read_pressure_avg(3, 8);
+bool Bookscanner::press_once(float &mbar) {
+    return read_pressure_avg(3, 8, mbar);
 }
 
-float Bookscanner::press_stream_sample() {
+bool Bookscanner::press_stream_sample(float &mbar) {
     // Oversampling=2: measured ~49Hz / ~0.034mbar stdev on real hardware,
     // vs. OSS=0's ~78Hz / ~0.051mbar stdev - noticeably less per-sample
     // noise while still comfortably clear of the >=5Hz floor and close
     // to the <=50Hz ideal (monospace.md §6).
-    return read_pressure_avg(2, 1);
+    return read_pressure_avg(2, 1, mbar);
 }
 
 /// RGB status LED (common-anode, active-low cathodes — monospace.md §10.3).

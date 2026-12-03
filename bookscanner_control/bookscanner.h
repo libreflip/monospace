@@ -25,11 +25,13 @@ class Bookscanner {
     /// Atomically de-energize vacuum, fan, and blower (light untouched)
     void all_off();
 
-    /// Single-shot averaged pressure read (mbar) — accuracy-favoring
-    float press_once();
+    /// Single-shot averaged pressure read (mbar), favoring accuracy.
+    /// Returns false, leaving `mbar` untouched, if the sensor read failed.
+    bool press_once(float &mbar);
 
-    /// Single fast pressure sample (mbar) — rate-favoring, for streaming
-    float press_stream_sample();
+    /// Single fast pressure sample (mbar), favoring rate, for streaming.
+    /// Returns false, leaving `mbar` untouched, if the sensor read failed.
+    bool press_stream_sample(float &mbar);
 
     /// Set the RGB status LED. r/g/b are host-facing 0..255 values where
     /// 0 = channel off and 255 = channel fully on. The LED is a common-anode
@@ -44,16 +46,15 @@ class Bookscanner {
 
   private:
     SFE_BMP180 bmp180;
+    // True once the BMP180's calibration data has been read successfully.
+    // Until then every pressure read retries the calibration first.
+    bool bmp180_ready;
 
-    float read_pressure_avg(char oversampling, int n);
+    bool read_pressure_avg(char oversampling, int n, float &mbar);
 
     // Button debounce state (see poll_button()).
     int button_last_reading;
     unsigned long button_last_edge_ms;
 };
-
-void do_log(int line, const char *key, int val);
-
-#define DEBUG_LOG(key, val) { do_log(__LINE__, key, val); }
 
 #endif //LIBREFLIP_BOOKSCANNER_H

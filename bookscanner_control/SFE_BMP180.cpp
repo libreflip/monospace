@@ -38,6 +38,12 @@ char SFE_BMP180::begin()
 	
 	Wire.begin();
 
+	// Bound every I2C transaction (libreflip change, not upstream SparkFun):
+	// without a timeout, a stuck bus or a missing sensor hangs the Wire
+	// library forever. With it, the transaction fails within the timeout,
+	// the TWI hardware is reset, and the caller sees an ordinary I2C error.
+	Wire.setWireTimeout(BMP180_WIRE_TIMEOUT_US, true);
+
 	// The BMP180 includes factory calibration data stored on the device.
 	// Each device has different numbers, these must be retrieved and
 	// used in the calculations when taking pressure measurements.
@@ -184,8 +190,15 @@ char SFE_BMP180::readBytes(unsigned char *values, char length)
 	_error = Wire.endTransmission();
 	if (_error == 0)
 	{
-		Wire.requestFrom(BMP180_ADDR,length);
-		while(Wire.available() != length) ; // wait until bytes are ready
+		// requestFrom() blocks until the read finishes and returns how many
+		// bytes arrived. A NACK or a Wire timeout returns fewer, so fail here
+		// instead of waiting on available() for bytes that will never come
+		// (libreflip change, not upstream SparkFun).
+		if (Wire.requestFrom(BMP180_ADDR,length) != (uint8_t)length)
+		{
+			_error = 4;
+			return(0);
+		}
 		for(x=0;x<length;x++)
 		{
 			values[x] = Wire.read();
